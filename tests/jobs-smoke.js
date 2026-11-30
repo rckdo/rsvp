@@ -14,6 +14,7 @@
   v1.2 (20/11/2026): Saved note, back closes a panel, delete lands on the list, list keeps its place.
   v1.3 (20/11/2026): Suggestions (filter, take) and the admin account (suggesting, activity log).
   v1.4 (30/11/2026): Examples as one answer box with optional STAR headings, and categories.
+  v1.5 (30/11/2026): Example editing as its own page; question protected behind Rename.
 */
 const http = require("http"), fs = require("fs"), path = require("path");
 const { chromium, devices } = require("playwright");
@@ -75,12 +76,16 @@ async function common(p, tag){
   await p.click(".acchead >> nth=1"); await p.waitForTimeout(200);
   check(tag + " example reads", await p.locator(".accbody .rich").count() === 0 && (await p.locator(".accbody").innerText()).includes("Not written yet"));
   await p.click("[data-act='ev-edit']"); await p.waitForTimeout(200);
-  check(tag + " one answer box", await p.locator(".accbody .rich").count() === 1 && await p.locator(".accbody textarea").count() === 0);
-  await p.locator(".accbody .rich").click(); await p.keyboard.type("A plain answer with no headings."); await p.waitForTimeout(100);
+  check(tag + " one answer box", await p.locator("#pane .rich").count() === 1 && await p.locator("#pane textarea").count() === 0);
+  check(tag + " editing is its own page", await p.locator("#pane .acc").count() === 0 && await p.locator("#pane .jobtop.stick [data-act='ev-done']").count() === 2);
+  check(tag + " question is text until Rename", await p.locator("#pane input[data-f='q']").count() === 0);
+  await p.click("[data-act='ev-rename']"); await p.waitForTimeout(200);
+  check(tag + " rename opens the question", await p.locator("#pane input[data-f='q']").count() === 1);
+  await p.locator("#pane .rich").click(); await p.keyboard.type("A plain answer with no headings."); await p.waitForTimeout(100);
   await p.click("[data-act='ev-star']"); await p.waitForTimeout(300); await p.keyboard.type("Under situation");
-  await p.click(".accbody .filt >> text=Leadership"); await p.waitForTimeout(300);
+  await p.click("#pane .tog >> text=Leadership"); await p.waitForTimeout(300);
   await p.fill("#evcat-new", "Customer care"); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
-  await p.click("[data-act='ev-done']"); await p.waitForTimeout(300);
+  await p.click("[data-act='ev-done'] >> nth=0"); await p.waitForTimeout(300);
   const ex = await p.evaluate(() => { const e = D.evidence.seed1; return { body:e.body || "", cats:Object.keys(e.cats || {}).map(k => (D.evcats[k] || {}).name).sort().join(",") }; });
   check(tag + " example saved", ex.body.includes("A plain answer with no headings.") && (ex.body.match(/<h3>/g) || []).length === 4 && ex.body.includes("Under situation"), ex.body.slice(0, 200));
   check(tag + " example categories", ex.cats === "Customer care,Leadership", ex.cats);
