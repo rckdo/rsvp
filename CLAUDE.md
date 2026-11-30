@@ -26,6 +26,7 @@ It opens `/jobs/?demo` (example data, no database) and walks every tab. If you a
 - **Wording is terse.** Labels and messages read like an app, not a guide. No explanatory sentences on the page; help lives behind the `?` buttons.
 - **One noun:** "job". The pasted advert is the "job spec". The STAR tab is "Examples".
 - **Dates are always written "Sun 22 Nov 2026".** Never bare numbers. The small calendar leaves may drop the year when it is the current one.
+- **Examples are one answer box.** STAR is optional, added by a button as headings. Categories are hers to manage in Settings; an example can have several.
 - **Read first, edit on request.** Jobs and examples open as laid-out text with an Edit button; fields only appear in Edit.
 - **Anything destructive asks first** in a dialog that names the thing. Stickers are the exception: they go at once, with Undo.
 - **Nothing nags.** No automatic reminders or emails. Only dates she sets appear in This week.

@@ -5,6 +5,11 @@
   under /jobs (separate from the wedding tracker).
 
   Changelog
+  v1.24 (30/11/2026): Examples no longer force STAR. Each example is one formatted answer box; an
+          "Add STAR headings" button drops the four headings in when wanted. Examples can be
+          given categories and filtered by them, and Rehearse follows the filter. A starter list
+          of categories is added once and managed in Settings. Answers written in the old four
+          boxes show as one answer with headings.
   v1.23 (20/11/2026): Reviewing suggestions. Each suggestion shows who sent it and why, its key
           facts and the start of the job spec, with Review to open it in full. Yes and No are
           large round buttons, on the list and in a bar that stays at the foot of the job while
@@ -349,6 +354,8 @@ table.jobs{width:100%;border-collapse:collapse;font-size:.95rem}
 .tray button{background:none;border:0;border-radius:var(--ctl);padding:8px}
 .tray button:hover{background:var(--bg)}
 .tray svg{display:block;width:100%;height:auto}
+.evcats{display:block;font-weight:400;font-size:.82rem;color:var(--muted);margin-top:2px}
+.evans{font-size:1.05rem}
 .evlead{font-family:var(--display);font-weight:var(--display-weight);font-size:1.05rem;color:var(--muted)}
 .accs{display:flex;flex-direction:column;border-top:var(--rule)}
 .acc{border-bottom:var(--rule)}
@@ -459,7 +466,10 @@ dialog form,.dbody{display:flex;flex-direction:column;gap:12px}
 #savechip{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:16;display:flex;align-items:center;gap:4px;
   background:var(--surface);border:var(--rule);border-radius:var(--ctl);padding:4px 10px;font-size:.82rem;color:var(--muted);pointer-events:none}
 #savechip svg{width:16px;height:16px;color:var(--accent)}
+/* keep the saved note clear of a bar pinned to the foot of the page */
+body:has(.evbar) #savechip,body:has(.decide) #savechip{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 @media (max-width:699px){#savechip{bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:699px){body:has(.evbar) #savechip,body:has(.decide) #savechip{bottom:calc(140px + env(safe-area-inset-bottom,0px))}}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);
   border-radius:var(--ctl);padding:10px 16px;font-size:.92rem;display:flex;gap:16px;align-items:center;max-width:calc(100vw - 32px);z-index:20}
 #toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;padding:0}
@@ -551,7 +561,7 @@ const KEEP_REMOVED_DAYS = 30;
    STATE AND HELPERS
    ===================================================================== */
 let D = blank(), db = null, uid = null, who = "", readOnly = false, pending = false, live = false;
-let q = "", ui = { audWho:"", ev:null, evEdit:null, edit:null, last:null, later:false, reh:null, filter:"all", sort:"date", stk:null, tip:null, arrange:false }, listTab = "week", view = { name:"home", id:null }, bootTimer = null, purged = false;
+let q = "", ui = { audWho:"", evCat:"", ev:null, evEdit:null, edit:null, last:null, later:false, reh:null, filter:"all", sort:"date", stk:null, tip:null, arrange:false }, listTab = "week", view = { name:"home", id:null }, bootTimer = null, purged = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
@@ -581,8 +591,8 @@ const stkW = k => Math.max(STK_MIN, Math.min(STK_MAX, +k.w || STK_SIZES[k.s == n
 // Artwork with its white backing: the drawing area is widened so the backing is never clipped.
 const stkArt = k => STICKERS[k][1].replace('viewBox="0 0 36 36">', 'viewBox="-5 -5 46 46"><g filter="url(#stkcut)">').replace(/<\/svg>\s*$/, "</g></svg>");
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
-function blank(){ return { roles:{}, statuses:{}, notebook:{}, evidence:{}, settings:{} }; }
-function norm(v){ v = v || {}; return { roles:v.roles||{}, statuses:v.statuses||{}, notebook:v.notebook||{}, evidence:v.evidence||{}, settings:v.settings||{} }; }
+function blank(){ return { roles:{}, statuses:{}, notebook:{}, evidence:{}, evcats:{}, settings:{} }; }
+function norm(v){ v = v || {}; return { roles:v.roles||{}, statuses:v.statuses||{}, notebook:v.notebook||{}, evidence:v.evidence||{}, evcats:v.evcats||{}, settings:v.settings||{} }; }
 function ls(k, v){ try{ if(v === undefined) return localStorage.getItem(k); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){} return null; }
 
 // Dates are never shown as bare numbers: always "Sun 22 Nov 2026". The small calendar
@@ -649,13 +659,14 @@ function log(what, detail){
 }
 // Typing is logged once per thing, when she moves on, not once per keystroke.
 const edited = {};
-function noteEdit(path){ const m = /^(roles|notebook|evidence|statuses)(?:\/([^/]+))?/.exec(path || ""); if(m) edited[m[1] + "/" + (m[1] === "statuses" ? "" : (m[2] || ""))] = true; }
+function noteEdit(path){ const m = /^(roles|notebook|evidence|statuses|evcats)(?:\/([^/]+))?/.exec(path || ""); if(m) edited[m[1] + "/" + (m[1] === "statuses" || m[1] === "evcats" ? "" : (m[2] || ""))] = true; }
 function flushEdits(){
   Object.keys(edited).forEach(k => {
     delete edited[k]; const kind = k.split("/")[0], id = k.split("/")[1];
     if(kind === "roles"){ const r = D.roles[id]; if(r) log("Edited job", roleName(r)); }
     else if(kind === "notebook"){ const n = D.notebook[id]; if(n) log("Edited note", n.title || "Untitled note"); }
     else if(kind === "evidence"){ const x = D.evidence[id]; if(x) log("Edited example", x.q || "Untitled"); }
+    else if(kind === "evcats") log("Edited categories");
     else log("Edited statuses");
   });
 }
@@ -713,7 +724,7 @@ function grow(t){ if(!t.offsetParent) return; t.style.height = "auto"; t.style.h
 const TIPS = {
   week:"Dates you add to a job show here for the next seven days. Tick one off when it's done.",
   jobs:"Every job you've added. Filter by status, tap a column heading to sort, tap a job to open it. Past holds closed jobs.",
-  evidence:"Your own answers to the classic interview question. Open one and fill in the four boxes. Rehearse shows a question and hides your answer until you've said it aloud.",
+  evidence:"Your own answers to the classic interview question. One box each; the STAR headings are there if you want them. Give an example categories to filter by them. Rehearse hides your answer until you've said it aloud.",
   notebook:"Free notes for anything not tied to one job. Select text and use the buttons to format it. Pasting keeps bold, lists and links. Tap a link to open it.",
   settings:"Change the look, edit the statuses, download a backup, restore deleted jobs, sign out."
 };
@@ -824,7 +835,7 @@ function searchHtml(roles){
   const hit = r => [r.company, r.title, r.location, r.salary, jobText(r, "notes"), jobText(r, "advert")].concat(Object.values(r.research || {}), todoList(r).map(t => t.t), dateList(r).map(d => d.label)).some(v => v && String(v).toLowerCase().includes(n));
   const rs = roles.filter(hit), ps = Object.keys(D.notebook).map(id => D.notebook[id]).filter(p => ((p.title||"") + " " + String(p.body||"").replace(/<[^>]+>/g, " ")).toLowerCase().includes(n));
   let h = `<div class="panel"><h2>Search results</h2>`;
-  const es = evList().filter(e => [e.q].concat(STAR.map(x => e[x[0]])).some(v => v && String(v).toLowerCase().includes(n)));
+  const es = evList().filter(e => [e.q, evText(e)].some(v => v && String(v).toLowerCase().includes(n)));
   if(!rs.length && !ps.length && !es.length) h += `<p class="empty">No results.</p>`;
   h += rs.map(r => `<div class="role"><button class="rowmain" data-act="open" data-id="${r.id}"><strong>${esc(r.company || "Untitled")}</strong><span>${esc(r.title || "")}</span><span>${esc(r.suggested ? "Suggested" : r.closed ? (CLOSED[r.closed.type] || "Closed") : statusOf(r).name)}</span></button></div>`).join("");
   h += ps.map(p => `<div class="role"><button class="rowmain" data-act="nav" data-v="notebook"><strong>${esc(p.title || "Untitled note")}</strong><span>Notebook</span></button></div>`).join("");
@@ -976,28 +987,44 @@ function notebookHtml(){
 }
 
 const evList = () => Object.keys(D.evidence).map(id => Object.assign({ id }, D.evidence[id])).sort((a,b) => (a.at||0) - (b.at||0));
-const evReady = e => e.q && STAR.some(x => e[x[0]]);
+// An example is a question and one formatted answer. STAR is optional: a button drops the four
+// headings into the box. Examples written in the earlier four-box layout are shown, and saved
+// on their next edit, as one answer with those headings.
+function evHtml(e){
+  if(e.body) return e.fmt === "html" ? cleanHtml(e.body) : esc(e.body).replace(/\n/g, "<br>");
+  return STAR.filter(x => e[x[0]]).map(x => `<h3>${x[1]}</h3><p>${esc(e[x[0]]).replace(/\n/g, "<br>")}</p>`).join("");
+}
+const evText = e => htmlText(evHtml(e));
+const evReady = e => !!(e.q && evText(e));
+// Categories are hers to manage (Settings); an example can sit in several.
+const catList = () => Object.keys(D.evcats).map(id => ({ id, name:D.evcats[id].name || "", order:D.evcats[id].order || 0 })).sort((a,b) => a.order - b.order);
+const inCat = (e, id) => !!(e.cats && e.cats[id]);
 const EV_LEAD = "Give me an example of a time when\u2026";
 function evidenceHtml(){
-  const all = evList(), ready = all.filter(evReady);
+  const cats = catList(), cur = cats.some(c => c.id === ui.evCat) ? ui.evCat : "";
+  const every = evList(), all = cur ? every.filter(e => inCat(e, cur)) : every, ready = all.filter(evReady);
   if(ui.reh){
     const e = D.evidence[ui.reh.id];
     if(e) return `<div class="panel"><p class="evlead">${EV_LEAD}</p><h2 style="font-size:1.5rem">${esc(e.q)}</h2>
-      ${ui.reh.shown ? `<div class="stargrid">${STAR.map(x => `<div class="star" data-l="${x[1][0]}"><span>${x[1]}</span><p>${esc(e[x[0]] || "")}</p></div>`).join("")}</div>`
-        : `<p class="hint">Answer out loud, then check.</p>`}
+      ${ui.reh.shown ? `<div class="rd rdh evans">${evHtml(e)}</div>` : `<p class="hint">Answer out loud, then check.</p>`}
       <div class="row">${ui.reh.shown ? "" : `<button class="add" data-act="reh-show">Show my answer</button>`}${ready.length > 1 ? `<button class="${ui.reh.shown ? "add" : "ghost"}" data-act="reh-next">Next question</button>` : ""}<button class="ghost" data-act="reh-stop">Finish</button></div></div>`;
     ui.reh = null;
   }
   let h = `<div class="panel">${head("evidence", "Examples")}<p class="evlead">${EV_LEAD}</p>`;
-  if(!all.length) h += `<p class="empty">No examples yet.</p>`;
+  const used = cats.filter(c => every.some(e => inCat(e, c.id)));
+  const fb = (id, label, n) => `<button class="filt" data-act="ev-filter" data-k="${id}" aria-pressed="${cur === id}">${esc(label)}<em>${n}</em></button>`;
+  if(used.length) h += `<div class="filters" role="group" aria-label="Filter by category">${fb("", "All", every.length)}${used.map(c => fb(c.id, c.name, every.filter(e => inCat(e, c.id)).length)).join("")}</div>`;
+  if(!all.length) h += `<p class="empty">No examples${cur ? " here" : " yet"}.</p>`;
   h += `<div class="accs">` + all.map(e => {
-    const open = ui.ev === e.id, pips = STAR.map(x => `<i${e[x[0]] ? ' class="on"' : ""}></i>`).join("");
-    let r = `<div class="acc${open ? " open" : ""}"><button class="acchead" data-act="ev-open" data-id="${e.id}" aria-expanded="${open}"><span>${esc(e.q || "Untitled")}</span><span class="pips" aria-hidden="true">${pips}</span>${ic("chev")}</button>`;
-    const has = STAR.some(x => e[x[0]]);
+    const open = ui.ev === e.id, has = !!evText(e), mine = cats.filter(c => inCat(e, c.id));
+    let r = `<div class="acc${open ? " open" : ""}"><button class="acchead" data-act="ev-open" data-id="${e.id}" aria-expanded="${open}"><span>${esc(e.q || "Untitled")}${mine.length ? `<span class="evcats">${mine.map(c => esc(c.name)).join(" \u00b7 ")}</span>` : ""}</span><span class="pips" aria-hidden="true"><i${has ? ' class="on"' : ""}></i></span>${ic("chev")}</button>`;
     if(open && ui.evEdit === e.id) r += `<div class="accbody"><label class="fld"><span>${EV_LEAD}</span><input type="text" id="ev-${e.id}" data-path="evidence/${e.id}" data-f="q" value="${esc(e.q)}" placeholder="You\u2026"></label>
-      <div class="stargrid">${STAR.map(x => `<label class="star" data-l="${x[1][0]}"><span>${x[1]}</span><textarea id="t-ev-${e.id}-${x[0]}" data-path="evidence/${e.id}" data-f="${x[0]}" rows="3" aria-label="${x[1]}">${esc(e[x[0]])}</textarea></label>`).join("")}</div>
+      <div class="fld"><span>Categories</span><div class="filters" role="group" aria-label="Categories">${cats.map(c => `<button class="filt" data-act="ev-cat" data-id="${e.id}" data-k="${c.id}" aria-pressed="${inCat(e, c.id)}">${esc(c.name)}</button>`).join("")}</div>
+        <form class="inline" data-form="new-evcat" data-id="${e.id}"><input type="text" name="name" id="evcat-new" placeholder="New category" aria-label="New category" maxlength="40" required><button class="ghost">Add</button></form></div>
+      <div class="fld"><span>Answer</span>${fmtBar()}<div class="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" id="t-ev-${e.id}" data-rich="evidence/${e.id}">${evHtml(e)}</div></div>
+      <div><button class="ghost" data-act="ev-star" data-id="${e.id}">${ic("plus")}Add STAR headings</button></div>
       <div class="row evbar"><button class="icb" data-act="star-help" aria-label="How STAR works" title="How STAR works">${ic("help")}</button><span style="flex:1"></span><button class="ghost" data-act="del-ev" data-id="${e.id}">${ic("bin")}Delete example</button><button class="add" data-act="ev-done">${ic("check")}Done</button></div></div>`;
-    else if(open) r += `<div class="accbody"><div class="stargrid">${STAR.map(x => `<div class="star" data-l="${x[1][0]}"><span>${x[1]}</span><p>${e[x[0]] ? esc(e[x[0]]) : `<em>Not written yet</em>`}</p></div>`).join("")}</div>
+    else if(open) r += `<div class="accbody">${has ? `<div class="rd rdh evans">${evHtml(e)}</div>` : `<p class="empty">Not written yet.</p>`}
       <div class="row"><button class="icb" data-act="star-help" aria-label="How STAR works" title="How STAR works">${ic("help")}</button><span style="flex:1"></span><button class="ghost" data-act="ev-edit" data-id="${e.id}">${ic("pencil")}${has ? "Edit" : "Write it"}</button></div></div>`;
     return r + `</div>`;
   }).join("") + `</div>`;
@@ -1009,7 +1036,7 @@ function starDlg(){
   openDlg(`<h2>STAR</h2><div class="dbody"><div class="stargrid">${STAR.map(x => `<div class="star" data-l="${x[1][0]}"><span>${x[1]}</span><p>${tips[x[0]]}</p></div>`).join("")}</div>
     <p class="hint">Aim for about two minutes spoken. Most of it should be Action.</p><div><button class="ghost" data-act="dlg-close">Close</button></div></div>`);
 }
-function pickEv(not){ const r = evList().filter(evReady).filter(e => e.id !== not); return r.length ? r[Math.floor(Math.random() * r.length)].id : null; }
+function pickEv(not){ const r = evList().filter(e => !ui.evCat || !D.evcats[ui.evCat] || inCat(e, ui.evCat)).filter(evReady).filter(e => e.id !== not); return r.length ? r[Math.floor(Math.random() * r.length)].id : null; }
 
 function settingsHtml(){
   const sts = statusList(), look = D.settings.theme || "allotment";
@@ -1018,6 +1045,8 @@ function settingsHtml(){
   h += `<div class="sec"><h3>Look</h3><div class="looks">${LOOKS.map(l => `<button class="ghost" data-act="look" data-l="${l[0]}" aria-pressed="${l[0] === look}">${l[1]}</button>`).join("")}</div></div>`;
   h += `<div class="sec"><h3>Statuses</h3><div>${sts.map((s,i) => `<div class="strow"><input type="text" id="st-${s.id}" aria-label="Status name" data-path="statuses/${s.id}" data-f="name" value="${esc(s.name)}"><button class="ghost" data-act="st-move" data-id="${s.id}" data-dir="-1" aria-label="Move ${esc(s.name)} up"${i === 0 ? " disabled" : ""}>Up</button><button class="ghost" data-act="st-move" data-id="${s.id}" data-dir="1" aria-label="Move ${esc(s.name)} down"${i === sts.length - 1 ? " disabled" : ""}>Down</button><button class="icb" aria-label="Delete" title="Delete" data-act="st-del" data-id="${s.id}"${sts.length < 2 ? " disabled" : ""}>${ic("bin")}</button></div>`).join("")}</div>
     <form class="inline" data-form="new-status"><input type="text" name="name" id="status-new" placeholder="New status" aria-label="New status" required><button class="ghost">Add</button></form></div>`;
+  h += `<div class="sec"><h3>Example categories</h3><div>${catList().map(c => `<div class="strow" style="grid-template-columns:minmax(0,1fr) auto"><input type="text" id="cat-${c.id}" aria-label="Category name" maxlength="40" data-path="evcats/${c.id}" data-f="name" value="${esc(c.name)}"><button class="icb" aria-label="Delete" title="Delete" data-act="cat-del" data-id="${c.id}">${ic("bin")}</button></div>`).join("")}</div>
+    <form class="inline" data-form="new-cat"><input type="text" name="name" id="cat-new" placeholder="New category" aria-label="New category" maxlength="40" required><button class="ghost">Add</button></form></div>`;
   h += `<div class="sec"><h3>AI research</h3><div class="check"><input type="checkbox" id="set-cv" data-path="settings" data-f="cv"${D.settings.cv ? " checked" : ""}><label for="set-cv">My AI has my CV<span class="hint" style="display:block">Needs a ChatGPT project holding your CV. <button class="lnk" data-act="help">Setup</button></span></label></div></div>`;
   h += `<div class="sec"><h3>Backup</h3><div class="row"><button class="ghost" data-act="export-json">${ic("download")}Backup</button><button class="ghost" data-act="export-csv">${ic("download")}Spreadsheet</button></div></div>`;
   h += `<div class="sec"><h3>Recently deleted</h3>`;
@@ -1031,7 +1060,7 @@ function settingsHtml(){
       : `<div class="filters" role="group" aria-label="Filter by person">${[["", "All"]].concat(names.map(n => [n, n])).map(x => `<button class="filt" data-act="aud-who" data-k="${esc(x[0])}" aria-pressed="${f === x[0]}">${esc(x[1])}</button>`).join("")}</div>`
         + (rows.length ? `<ul class="aud">${rows.map(a => `<li><span class="n">${fmtWhen(a.at)}</span><div><b>${esc(a.who)}</b> ${esc(a.what)}${a.detail ? `<span>${esc(a.detail)}</span>` : ""}<span class="hint">${esc(a.dev || "")}</span></div></li>`).join("")}</ul>` : `<p class="empty">No activity yet.</p>`)) + `</div>`;
   }
-  h += `<div class="sec"><h3>This device</h3><p class="hint">${esc(who || (DEMO ? "Demo" : ""))}${isAdmin() ? ", admin" : ""}</p><div><button class="ghost" data-act="lock">${ic("out")}Sign out</button></div><p class="hint">Jobs v1.23. Sticker artwork: Twemoji, CC BY 4.0.</p></div>`;
+  h += `<div class="sec"><h3>This device</h3><p class="hint">${esc(who || (DEMO ? "Demo" : ""))}${isAdmin() ? ", admin" : ""}</p><div><button class="ghost" data-act="lock">${ic("out")}Sign out</button></div><p class="hint">Jobs v1.24. Sticker artwork: Twemoji, CC BY 4.0.</p></div>`;
   return h + `</div>`;
 }
 
@@ -1114,6 +1143,7 @@ const CONFIRM = {
     const sl = statusList(), t = sl.find(x => x.id === el.dataset.id) || {}, other = sl.find(x => x.id !== el.dataset.id) || {}, n = roleList().filter(r => r.status === el.dataset.id).length;
     return ["Delete this status?", (t.name || "") + (n ? ". " + n + (n === 1 ? " job" : " jobs") + " will move to " + other.name + "." : ""), "Delete status"];
   },
+  "cat-del": el => { const n = evList().filter(e => inCat(e, el.dataset.id)).length; return ["Delete this category?", ((D.evcats[el.dataset.id] || {}).name || "") + (n ? ". " + n + (n === 1 ? " example keeps" : " examples keep") + " its text." : ""), "Delete category"]; },
   "lock": () => ["Sign out on this device?", "You'll need the passcode to get back in.", "Sign out"]
 };
 let confirmFn = null;
@@ -1261,8 +1291,20 @@ const ACT = {
   "job-done": () => { flushSaves(); flushEdits(); ui.edit = null; render(); window.scrollTo(0, 0); },
   "ev-edit": el => {
     ui.evEdit = el.dataset.id; render();
-    const e = D.evidence[el.dataset.id] || {}, gap = STAR.find(x => !e[x[0]]), t = gap && $("t-ev-" + el.dataset.id + "-" + gap[0]); if(t) t.focus();   // first box still empty
+    const e = D.evidence[el.dataset.id] || {}, t = !evText(e) && $("t-ev-" + el.dataset.id); if(t) t.focus();   // nothing written yet: straight to the answer
   },
+  "ev-filter": el => { ui.evCat = el.dataset.k; ui.ev = null; ui.evEdit = null; render(); },
+  "ev-cat": el => { flushSaves(); const e = D.evidence[el.dataset.id] || {}, o = {}; o[el.dataset.k] = inCat(e, el.dataset.k) ? null : true; store.update("evidence/" + el.dataset.id + "/cats", o); noteEdit("evidence/" + el.dataset.id); render(); },
+  "ev-star": el => {
+    const box = $("t-ev-" + el.dataset.id); if(!box) return;
+    if(/<h3>\s*Situation/i.test(box.innerHTML)){ toast("Already there."); return; }
+    box.insertAdjacentHTML("beforeend", STAR.map(x => `<h3>${x[1]}</h3><p><br></p>`).join(""));
+    saveRich(box, true);
+    // put the cursor under Situation, ready to type
+    const first = Array.from(box.querySelectorAll("h3")).find(h => /^Situation$/i.test(h.textContent.trim())), para = first && first.nextElementSibling;
+    box.focus(); if(para){ const rg = document.createRange(); rg.selectNodeContents(para); rg.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg); }
+  },
+  "cat-del": el => { log("Deleted category", (D.evcats[el.dataset.id] || {}).name || ""); store.remove("evcats/" + el.dataset.id); if(ui.evCat === el.dataset.id) ui.evCat = ""; render(); },
   "ev-done": () => { flushSaves(); flushEdits(); ui.evEdit = null; render(); },
   "read-advert": el => advertSheet(el.dataset.id),
   "read-research": el => researchSheet(el.dataset.id),
@@ -1335,7 +1377,7 @@ const ACT = {
     used.forEach(r => store.update("roles/" + r.id, { status:other.id }));
     store.remove("statuses/" + id); render();
   },
-  "export-json": () => log("Downloaded backup") || download("jobs-backup-" + iso(new Date()) + ".json", JSON.stringify({ exported:new Date().toISOString(), version:"1.23", data:D }, null, 2), "application/json"),
+  "export-json": () => log("Downloaded backup") || download("jobs-backup-" + iso(new Date()) + ".json", JSON.stringify({ exported:new Date().toISOString(), version:"1.24", data:D }, null, 2), "application/json"),
   "export-csv": () => {
     log("Downloaded spreadsheet");
     const cell = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
@@ -1362,6 +1404,12 @@ const FORMS = {
   },
   "new-date": f => { store.set("roles/" + f.dataset.id + "/dates/" + newId(), { label:f.label.value.trim(), date:f.date.value, time:f.time.value || null }); render("date-new"); },
   "new-todo": f => { store.set("roles/" + f.dataset.id + "/todos/" + newId(), { t:f.t.value.trim(), at:Date.now() }); render("todo-new"); },
+  "new-evcat": f => {
+    flushSaves(); const name = f.name.value.trim(), cl = catList(), hit = cl.find(c => c.name.toLowerCase() === name.toLowerCase()), cid = hit ? hit.id : newId(), o = {}; o[cid] = true;
+    if(!hit){ log("Added category", name); store.set("evcats/" + cid, { name, order:(cl.length ? cl[cl.length - 1].order : 0) + 10 }); }
+    store.update("evidence/" + f.dataset.id + "/cats", o); noteEdit("evidence/" + f.dataset.id); render("evcat-new");
+  },
+  "new-cat": f => { const name = f.name.value.trim(), cl = catList(); if(!cl.some(c => c.name.toLowerCase() === name.toLowerCase())){ log("Added category", name); store.set("evcats/" + newId(), { name, order:(cl.length ? cl[cl.length - 1].order : 0) + 10 }); } render("cat-new"); },
   "new-status": f => { log("Added status", f.name.value.trim()); const s = statusList(); store.set("statuses/" + newId(), { name:f.name.value.trim(), order:(s.length ? s[s.length - 1].order : 0) + 10 }); render("status-new"); },
   "file-reply": f => { log("Filed research", roleName(D.roles[f.dataset.id] || {})); fileReply(f.dataset.id, f.reply.value); render(); },
   "apply-facts": f => {
@@ -1571,6 +1619,14 @@ function seedIfNew(){
   db.ref("jobs/data").update(up).catch(saveErr);
 }
 const EV_SEED = ["You influenced senior colleagues","You went above expectations","You had to manage conflicting priorities"];
+// A starter list of categories, added once. After that the list is entirely hers.
+const CAT_SEED = ["Leadership","Teamwork","Communication","Problem solving","Influencing","Organisation","Resilience","Initiative"];
+function seedCats(){
+  if(D.settings.catSeeded) return;
+  const up = { "settings/catSeeded":true };
+  if(!Object.keys(D.evcats).length) CAT_SEED.forEach((name, i) => { up["evcats/c" + (i + 1)] = { name, order:(i + 1) * 10 }; });
+  db.ref("jobs/data").update(up).catch(saveErr);
+}
 function seedEvidence(){
   if(D.settings.evSeeded) return;
   const up = { "settings/evSeeded":true }, t = Date.now();
@@ -1589,7 +1645,7 @@ function subscribe(){
     clearTimeout(bootTimer);
     const first = !live; live = true; readOnly = false;
     D = norm(s.val()); ls("jobs-cache", JSON.stringify(D)); applyLook(D.settings.theme);
-    seedIfNew(); seedEvidence(); purgeOld();
+    seedIfNew(); seedEvidence(); seedCats(); purgeOld();
     if(first){ banner(""); showApp(); } else onData();
   }, () => {
     // The rules refused us: the passcode was changed or removed in the console.
@@ -1628,7 +1684,8 @@ function demoData(){
     r7:{ company:"Bath Festivals", title:"Programme Assistant", created:t - 1e8, suggested:{ by:"Sam", at:t - 1e8, note:"Saw this and thought of you" } },
     r6:{ company:"Komedia", title:"Office Manager", status:"s3", created:t - 12e8, closed:{ type:"unsuccessful", at:t - 2e8 } }
   };
-  d.evidence = { e1:{ q:"You dealt with a difficult customer", s:"Saturday shift, a visitor was upset about a cancelled tour.", t:"Calm things down and keep the queue moving.", a:"Listened, apologised, offered the next slot and a cafe voucher.", r:"They stayed, and left a five-star review that week.", at:1 } };
+  d.evidence = { e1:{ q:"You dealt with a difficult customer", s:"Saturday shift, a visitor was upset about a cancelled tour.", t:"Calm things down and keep the queue moving.", a:"Listened, apologised, offered the next slot and a cafe voucher.", r:"They stayed, and left a five-star review that week.", at:1, cats:{ c3:true } } };
+  CAT_SEED.forEach((name, i) => { d.evcats["c" + (i + 1)] = { name, order:(i + 1) * 10 }; });
   EV_SEED.forEach((q, i) => { d.evidence["seed" + (i + 1)] = { q, at:10 + i }; });
   return d;
 }
