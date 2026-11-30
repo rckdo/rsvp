@@ -13,6 +13,7 @@
   v1.1 (20/11/2026): Checks that pasted formatting is kept and unsafe content is stripped.
   v1.2 (20/11/2026): Saved note, back closes a panel, delete lands on the list, list keeps its place.
   v1.3 (20/11/2026): Suggestions (filter, take) and the admin account (suggesting, activity log).
+  v1.4 (30/11/2026): Examples as one answer box with optional STAR headings, and categories.
 */
 const http = require("http"), fs = require("fs"), path = require("path");
 const { chromium, devices } = require("playwright");
@@ -36,7 +37,7 @@ async function common(p, tag){
   const marks = { week:"h2:has-text('This week')", jobs:"table.jobs", evidence:"h2:has-text('Examples')", notebook:"h2:has-text('Notebook')", settings:"h2:has-text('Settings')" };
   for(const v of Object.keys(marks)){ await p.click("#nav-" + v); await p.waitForTimeout(350); check(tag + " tab " + v, await p.locator(marks[v] + ":visible").count() > 0); }
   // every page-building function exists
-  const missing = await p.evaluate(() => ["homeHtml","weekHtml","jobsHtml","roleHtml","evidenceHtml","notebookHtml","settingsHtml","stickersHtml","stickerDlg","cleanHtml","htmlText","mdLite","saveRich","parseReply","buildPrompt","advertSheet","researchSheet","starDlg","helpDlg"].filter(f => typeof window[f] !== "function"));
+  const missing = await p.evaluate(() => ["homeHtml","weekHtml","jobsHtml","roleHtml","evidenceHtml","evHtml","notebookHtml","settingsHtml","stickersHtml","stickerDlg","cleanHtml","htmlText","mdLite","saveRich","parseReply","buildPrompt","advertSheet","researchSheet","starDlg","helpDlg"].filter(f => typeof window[f] !== "function"));
   check(tag + " functions", missing.length === 0, missing.join(","));
   // pasted formatting: bold, links and lists survive; styles, scripts and bad links do not
   const cleaned = await p.evaluate(() => cleanHtml('<p style="x"><span style="font-weight:700">Bold</span> <a href="https://example.org/a">link</a></p><ul><li>One</li></ul><a href="javascript:alert(1)">bad</a><img src=x onerror=alert(1)><script>alert(1)</script>'));
@@ -68,11 +69,26 @@ async function common(p, tag){
   if(await p.locator("form[data-form='apply-facts']").count()) await p.click("#dlg [data-act='dlg-close']"); await p.waitForTimeout(300);
   const res = await p.evaluate(() => D.roles.r1.research || {});
   check(tag + " research kept", !!res.summary && !!res.company && !!res.raw && /4 Dec 2026/.test(res.facts || ""), JSON.stringify(Object.keys(res)));
-  // examples: read first, edit on request
-  await p.click("#nav-evidence"); await p.waitForTimeout(400); await p.click(".acchead >> nth=1"); await p.waitForTimeout(200);
-  check(tag + " example reads", await p.locator(".accbody textarea").count() === 0);
-  await p.click("[data-act='ev-edit']"); await p.waitForTimeout(150); await p.fill(".star textarea >> nth=0", "A situation."); await p.click("[data-act='ev-done']"); await p.waitForTimeout(300);
-  check(tag + " example saved", (await p.locator(".accbody").innerText()).includes("A situation."));
+  // examples: read first; one answer box; STAR headings on request; categories filter
+  await p.click("#nav-evidence"); await p.waitForTimeout(400);
+  check(tag + " old four-box answer shows as one", (await p.evaluate(() => evHtml(D.evidence.e1))).includes("<h3>Situation</h3>"));
+  await p.click(".acchead >> nth=1"); await p.waitForTimeout(200);
+  check(tag + " example reads", await p.locator(".accbody .rich").count() === 0 && (await p.locator(".accbody").innerText()).includes("Not written yet"));
+  await p.click("[data-act='ev-edit']"); await p.waitForTimeout(200);
+  check(tag + " one answer box", await p.locator(".accbody .rich").count() === 1 && await p.locator(".accbody textarea").count() === 0);
+  await p.locator(".accbody .rich").click(); await p.keyboard.type("A plain answer with no headings."); await p.waitForTimeout(100);
+  await p.click("[data-act='ev-star']"); await p.waitForTimeout(300); await p.keyboard.type("Under situation");
+  await p.click(".accbody .filt >> text=Leadership"); await p.waitForTimeout(300);
+  await p.fill("#evcat-new", "Customer care"); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+  await p.click("[data-act='ev-done']"); await p.waitForTimeout(300);
+  const ex = await p.evaluate(() => { const e = D.evidence.seed1; return { body:e.body || "", cats:Object.keys(e.cats || {}).map(k => (D.evcats[k] || {}).name).sort().join(",") }; });
+  check(tag + " example saved", ex.body.includes("A plain answer with no headings.") && (ex.body.match(/<h3>/g) || []).length === 4 && ex.body.includes("Under situation"), ex.body.slice(0, 200));
+  check(tag + " example categories", ex.cats === "Customer care,Leadership", ex.cats);
+  await p.click("#pane [data-act='ev-filter'] >> text=Leadership"); await p.waitForTimeout(300);
+  check(tag + " category filter", await p.locator(".acc").count() === 1);
+  await p.click("#pane [data-act='ev-filter'] >> text=All"); await p.waitForTimeout(200);
+  await p.click("#nav-settings"); await p.waitForTimeout(300);
+  check(tag + " categories managed in settings", await p.locator("[data-act='cat-del']").count() === 9);
   // saving is announced
   await p.click("#nav-jobs"); await p.waitForTimeout(300); await p.click("table.jobs tbody tr >> text=Holburne"); await p.waitForTimeout(500);
   await p.click("[data-act='job-edit']"); await p.waitForTimeout(200); await p.fill("#f-location", "Bath, BA2"); await p.waitForTimeout(650);
