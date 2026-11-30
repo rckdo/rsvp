@@ -5,6 +5,11 @@
   under /jobs (separate from the wedding tracker).
 
   Changelog
+  v1.25 (30/11/2026): Editing an example is now its own page with Back and Done pinned at the top
+          and three headed sections: the question, Categories, Answer. The question shows as
+          text with a Rename button so it cannot be changed by accident. Categories are outlined
+          buttons with a tick when chosen. Every field in the app now has a visible outline.
+          An open example in the list is tinted as one block.
   v1.24 (30/11/2026): Examples no longer force STAR. Each example is one formatted answer box; an
           "Add STAR headings" button drops the four headings in when wanted. Examples can be
           given categories and filtered by them, and Rehearse follows the filter. A starter list
@@ -147,6 +152,7 @@
   --display:"Bricolage Grotesque","Trebuchet MS",sans-serif; --body:"Figtree","Segoe UI",sans-serif;
   --display-weight:700; --radius:10px; --stroke:1.75; --rule:1px solid var(--line);
   --ctl:calc(var(--radius) * .6);
+  --field:color-mix(in srgb, var(--ink) 30%, var(--surface));   /* the outline of anything she can type in */
   color-scheme:light;
 }
 :root[data-look="lido"]{
@@ -193,8 +199,8 @@ a.ghost{color:var(--ink)}
 .x{background:none;border:0;color:var(--muted);font-size:.85rem;text-decoration:underline;padding:4px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 input[type=text],input[type=search],input[type=url],input[type=date],input[type=time],input[type=password],textarea,select{
-  width:100%;background:var(--bg);border:1px solid transparent;border-bottom-color:var(--line);border-radius:var(--ctl);padding:9px 10px;min-width:0;min-height:40px}
-input:hover,textarea:hover,select:hover{border-color:var(--line)}
+  width:100%;background:var(--bg);border:1px solid var(--field);border-radius:var(--ctl);padding:9px 10px;min-width:0;min-height:40px}
+input:hover,textarea:hover,select:hover{border-color:var(--ink)}
 textarea{resize:vertical;line-height:1.5;min-height:2.8em}
 
 /* gate */
@@ -367,6 +373,14 @@ table.jobs{width:100%;border-collapse:collapse;font-size:.95rem}
 .pips i{width:8px;height:8px;border-radius:2px;background:var(--line)}
 .pips i.on{background:var(--accent)}
 .accbody{display:flex;flex-direction:column;gap:12px;padding:4px 4px 16px}
+.acc.open{background:var(--bg);border-radius:var(--ctl);border-bottom-color:transparent;margin-inline:-12px;padding-inline:12px}
+.evq{display:flex;flex-direction:column;gap:8px}
+.evq h2{font-size:1.45rem}
+.togs{display:flex;flex-wrap:wrap;gap:8px}
+.tog{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--field);border-radius:var(--ctl);padding:8px 12px;min-height:40px;font-size:.95rem}
+.tog:hover{border-color:var(--ink)}
+.tog svg{width:16px;height:16px}
+.tog[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink);font-weight:700}
 .stargrid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .star{position:relative;overflow:hidden;background:var(--bg);border-radius:var(--ctl);padding:12px 14px 14px;min-height:84px;display:flex;flex-direction:column;gap:4px}
 .star::before{content:attr(data-l);position:absolute;right:8px;top:-6px;font-family:var(--display);font-weight:var(--display-weight);font-size:5.5rem;line-height:1;color:var(--ink);opacity:.05;pointer-events:none}
@@ -443,7 +457,9 @@ body:has(dialog[open]){overflow:hidden}
 @media (max-width:519px){.aud li{grid-template-columns:minmax(0,1fr);gap:2px}}
 .fmtbar{display:flex;gap:2px}
 .fmtbar .icb{min-width:40px;justify-content:center;font-size:1rem}
-.rich{background:var(--bg);border-bottom:1px solid var(--line);border-radius:var(--ctl);padding:10px 12px;min-height:6em;overflow-wrap:anywhere}
+.rich{background:var(--bg);border:1px solid var(--field);border-radius:var(--ctl);padding:10px 12px;min-height:6em;overflow-wrap:anywhere}
+.rich.tall{min-height:12em}
+.rich:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .rich h3{font-size:1.05rem;margin:8px 0 4px}
 .rich ul,.rich ol{padding-left:24px;margin:4px 0}
 .srcs a{color:var(--accent);overflow-wrap:anywhere;font-size:.9rem;display:block}
@@ -561,7 +577,7 @@ const KEEP_REMOVED_DAYS = 30;
    STATE AND HELPERS
    ===================================================================== */
 let D = blank(), db = null, uid = null, who = "", readOnly = false, pending = false, live = false;
-let q = "", ui = { audWho:"", evCat:"", ev:null, evEdit:null, edit:null, last:null, later:false, reh:null, filter:"all", sort:"date", stk:null, tip:null, arrange:false }, listTab = "week", view = { name:"home", id:null }, bootTimer = null, purged = false;
+let q = "", ui = { audWho:"", evCat:"", evTitle:null, evY:0, ev:null, evEdit:null, edit:null, last:null, later:false, reh:null, filter:"all", sort:"date", stk:null, tip:null, arrange:false }, listTab = "week", view = { name:"home", id:null }, bootTimer = null, purged = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
@@ -1010,6 +1026,7 @@ function evidenceHtml(){
       <div class="row">${ui.reh.shown ? "" : `<button class="add" data-act="reh-show">Show my answer</button>`}${ready.length > 1 ? `<button class="${ui.reh.shown ? "add" : "ghost"}" data-act="reh-next">Next question</button>` : ""}<button class="ghost" data-act="reh-stop">Finish</button></div></div>`;
     ui.reh = null;
   }
+  if(ui.evEdit && D.evidence[ui.evEdit]) return evEditHtml(ui.evEdit, cats);
   let h = `<div class="panel">${head("evidence", "Examples")}<p class="evlead">${EV_LEAD}</p>`;
   const used = cats.filter(c => every.some(e => inCat(e, c.id)));
   const fb = (id, label, n) => `<button class="filt" data-act="ev-filter" data-k="${id}" aria-pressed="${cur === id}">${esc(label)}<em>${n}</em></button>`;
@@ -1018,17 +1035,27 @@ function evidenceHtml(){
   h += `<div class="accs">` + all.map(e => {
     const open = ui.ev === e.id, has = !!evText(e), mine = cats.filter(c => inCat(e, c.id));
     let r = `<div class="acc${open ? " open" : ""}"><button class="acchead" data-act="ev-open" data-id="${e.id}" aria-expanded="${open}"><span>${esc(e.q || "Untitled")}${mine.length ? `<span class="evcats">${mine.map(c => esc(c.name)).join(" \u00b7 ")}</span>` : ""}</span><span class="pips" aria-hidden="true"><i${has ? ' class="on"' : ""}></i></span>${ic("chev")}</button>`;
-    if(open && ui.evEdit === e.id) r += `<div class="accbody"><label class="fld"><span>${EV_LEAD}</span><input type="text" id="ev-${e.id}" data-path="evidence/${e.id}" data-f="q" value="${esc(e.q)}" placeholder="You\u2026"></label>
-      <div class="fld"><span>Categories</span><div class="filters" role="group" aria-label="Categories">${cats.map(c => `<button class="filt" data-act="ev-cat" data-id="${e.id}" data-k="${c.id}" aria-pressed="${inCat(e, c.id)}">${esc(c.name)}</button>`).join("")}</div>
-        <form class="inline" data-form="new-evcat" data-id="${e.id}"><input type="text" name="name" id="evcat-new" placeholder="New category" aria-label="New category" maxlength="40" required><button class="ghost">Add</button></form></div>
-      <div class="fld"><span>Answer</span>${fmtBar()}<div class="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" id="t-ev-${e.id}" data-rich="evidence/${e.id}">${evHtml(e)}</div></div>
-      <div><button class="ghost" data-act="ev-star" data-id="${e.id}">${ic("plus")}Add STAR headings</button></div>
-      <div class="row evbar"><button class="icb" data-act="star-help" aria-label="How STAR works" title="How STAR works">${ic("help")}</button><span style="flex:1"></span><button class="ghost" data-act="del-ev" data-id="${e.id}">${ic("bin")}Delete example</button><button class="add" data-act="ev-done">${ic("check")}Done</button></div></div>`;
-    else if(open) r += `<div class="accbody">${has ? `<div class="rd rdh evans">${evHtml(e)}</div>` : `<p class="empty">Not written yet.</p>`}
+    if(open) r += `<div class="accbody">${has ? `<div class="rd rdh evans">${evHtml(e)}</div>` : `<p class="empty">Not written yet.</p>`}
       <div class="row"><button class="icb" data-act="star-help" aria-label="How STAR works" title="How STAR works">${ic("help")}</button><span style="flex:1"></span><button class="ghost" data-act="ev-edit" data-id="${e.id}">${ic("pencil")}${has ? "Edit" : "Write it"}</button></div></div>`;
     return r + `</div>`;
   }).join("") + `</div>`;
   h += `<div class="row"><button class="add" data-act="add-ev">${ic("plus")}Add example</button>${ready.length ? `<button class="ghost" data-act="rehearse">${ic("play")}Rehearse</button>` : ""}</div>`;
+  return h + `</div>`;
+}
+// Editing one example takes over the page, like editing a job: a bar with Back and Done that stays
+// in view, then the question, its categories and the answer as three headed sections. The
+// question is shown as text with a Rename button, so it cannot be changed by a stray tap.
+function evEditHtml(id, cats){
+  const e = D.evidence[id], naming = ui.evTitle === id || !e.q;
+  let h = `<div class="panel"><div class="row jobtop stick"><button class="ghost" data-act="ev-done">${ic("back")}Back</button><span style="flex:1"></span><button class="add" data-act="ev-done">${ic("check")}Done</button></div>`;
+  h += `<div class="evq"><p class="evlead">${EV_LEAD}</p>` + (naming
+    ? `<label class="fld big"><span class="sr">Question</span><input type="text" id="ev-${id}" data-path="evidence/${id}" data-f="q" value="${esc(e.q)}" placeholder="You\u2026"></label>`
+    : `<h2>${esc(e.q)}</h2><div><button class="ghost" data-act="ev-rename" data-id="${id}">${ic("pencil")}Rename</button></div>`) + `</div>`;
+  h += `<div class="sec"><h3>Categories</h3><div class="togs" role="group" aria-label="Categories">${cats.map(c => `<button class="tog" data-act="ev-cat" data-id="${id}" data-k="${c.id}" aria-pressed="${inCat(e, c.id)}">${inCat(e, c.id) ? ic("check") : ""}${esc(c.name)}</button>`).join("")}</div>
+    <form class="inline" data-form="new-evcat" data-id="${id}"><input type="text" name="name" id="evcat-new" placeholder="New category" aria-label="New category" maxlength="40" required><button class="ghost">Add</button></form></div>`;
+  h += `<div class="sec"><h3 class="head">Answer<button class="icb" data-act="star-help" aria-label="How STAR works" title="How STAR works">${ic("help")}</button></h3>${fmtBar()}<div class="rich tall" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="Write your answer" id="t-ev-${id}" data-rich="evidence/${id}">${evHtml(e)}</div>
+    <div><button class="ghost" data-act="ev-star" data-id="${id}">${ic("plus")}Add STAR headings</button></div></div>`;
+  h += `<div class="sec"><div class="row"><button class="add" data-act="ev-done">${ic("check")}Done</button><span style="flex:1"></span><button class="ghost" data-act="del-ev" data-id="${id}">${ic("bin")}Delete example</button></div></div>`;
   return h + `</div>`;
 }
 function starDlg(){
@@ -1060,7 +1087,7 @@ function settingsHtml(){
       : `<div class="filters" role="group" aria-label="Filter by person">${[["", "All"]].concat(names.map(n => [n, n])).map(x => `<button class="filt" data-act="aud-who" data-k="${esc(x[0])}" aria-pressed="${f === x[0]}">${esc(x[1])}</button>`).join("")}</div>`
         + (rows.length ? `<ul class="aud">${rows.map(a => `<li><span class="n">${fmtWhen(a.at)}</span><div><b>${esc(a.who)}</b> ${esc(a.what)}${a.detail ? `<span>${esc(a.detail)}</span>` : ""}<span class="hint">${esc(a.dev || "")}</span></div></li>`).join("")}</ul>` : `<p class="empty">No activity yet.</p>`)) + `</div>`;
   }
-  h += `<div class="sec"><h3>This device</h3><p class="hint">${esc(who || (DEMO ? "Demo" : ""))}${isAdmin() ? ", admin" : ""}</p><div><button class="ghost" data-act="lock">${ic("out")}Sign out</button></div><p class="hint">Jobs v1.24. Sticker artwork: Twemoji, CC BY 4.0.</p></div>`;
+  h += `<div class="sec"><h3>This device</h3><p class="hint">${esc(who || (DEMO ? "Demo" : ""))}${isAdmin() ? ", admin" : ""}</p><div><button class="ghost" data-act="lock">${ic("out")}Sign out</button></div><p class="hint">Jobs v1.25. Sticker artwork: Twemoji, CC BY 4.0.</p></div>`;
   return h + `</div>`;
 }
 
@@ -1290,7 +1317,7 @@ const ACT = {
   },
   "job-done": () => { flushSaves(); flushEdits(); ui.edit = null; render(); window.scrollTo(0, 0); },
   "ev-edit": el => {
-    ui.evEdit = el.dataset.id; render();
+    ui.evY = window.scrollY; ui.evEdit = el.dataset.id; ui.evTitle = null; render(); window.scrollTo(0, 0);
     const e = D.evidence[el.dataset.id] || {}, t = !evText(e) && $("t-ev-" + el.dataset.id); if(t) t.focus();   // nothing written yet: straight to the answer
   },
   "ev-filter": el => { ui.evCat = el.dataset.k; ui.ev = null; ui.evEdit = null; render(); },
@@ -1305,7 +1332,8 @@ const ACT = {
     box.focus(); if(para){ const rg = document.createRange(); rg.selectNodeContents(para); rg.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg); }
   },
   "cat-del": el => { log("Deleted category", (D.evcats[el.dataset.id] || {}).name || ""); store.remove("evcats/" + el.dataset.id); if(ui.evCat === el.dataset.id) ui.evCat = ""; render(); },
-  "ev-done": () => { flushSaves(); flushEdits(); ui.evEdit = null; render(); },
+  "ev-done": () => { flushSaves(); flushEdits(); ui.evEdit = null; ui.evTitle = null; render(); window.scrollTo(0, ui.evY || 0); },
+  "ev-rename": el => { ui.evTitle = el.dataset.id; render("ev-" + el.dataset.id); },
   "read-advert": el => advertSheet(el.dataset.id),
   "read-research": el => researchSheet(el.dataset.id),
   "sheet-jump": el => { const t = $(el.dataset.t); if(t) t.scrollIntoView({ block:"start", behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); },
@@ -1351,10 +1379,10 @@ const ACT = {
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(done, manual); else manual();
   },
   "clear-research": el => { log("Cleared research", roleName(D.roles[el.dataset.id] || {})); const id = el.dataset.id, old = (D.roles[id] || {}).research || null; store.remove("roles/" + id + "/research"); render(); toast("Research cleared.", () => store.set("roles/" + id + "/research", old)); },
-  "add-ev": () => { log("Added example"); const id = newId(); store.set("evidence/" + id, { q:"", at:Date.now() }); ui.ev = id; ui.evEdit = id; render("ev-" + id); },
+  "add-ev": () => { log("Added example"); const id = newId(); store.set("evidence/" + id, { q:"", at:Date.now() }); ui.evY = window.scrollY; ui.ev = id; ui.evEdit = id; ui.evTitle = id; render("ev-" + id); window.scrollTo(0, 0); },
   "ev-open": el => { ui.ev = ui.ev === el.dataset.id ? null : el.dataset.id; ui.evEdit = null; render(); },
   "star-help": starDlg,
-  "del-ev": el => { log("Deleted example", (D.evidence[el.dataset.id] || {}).q || "Untitled"); const id = el.dataset.id, old = D.evidence[id]; store.remove("evidence/" + id); render(); toast("Example deleted.", () => store.set("evidence/" + id, old)); },
+  "del-ev": el => { log("Deleted example", (D.evidence[el.dataset.id] || {}).q || "Untitled"); ui.evEdit = null; ui.evTitle = null; const id = el.dataset.id, old = D.evidence[id]; store.remove("evidence/" + id); render(); toast("Example deleted.", () => store.set("evidence/" + id, old)); },
   "rehearse": () => { const id = pickEv(null); if(id){ ui.reh = { id, shown:false }; render(); window.scrollTo(0, 0); } },
   "reh-show": () => { ui.reh.shown = true; render(); },
   "reh-next": () => { const id = pickEv(ui.reh.id); if(id){ ui.reh = { id, shown:false }; render(); window.scrollTo(0, 0); } },
@@ -1377,7 +1405,7 @@ const ACT = {
     used.forEach(r => store.update("roles/" + r.id, { status:other.id }));
     store.remove("statuses/" + id); render();
   },
-  "export-json": () => log("Downloaded backup") || download("jobs-backup-" + iso(new Date()) + ".json", JSON.stringify({ exported:new Date().toISOString(), version:"1.24", data:D }, null, 2), "application/json"),
+  "export-json": () => log("Downloaded backup") || download("jobs-backup-" + iso(new Date()) + ".json", JSON.stringify({ exported:new Date().toISOString(), version:"1.25", data:D }, null, 2), "application/json"),
   "export-csv": () => {
     log("Downloaded spreadsheet");
     const cell = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
